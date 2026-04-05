@@ -3,7 +3,7 @@ import sympy as sp
 
 from scipy.optimize import root
 
-from utils import parse_mechanism, _write_header, _write_step
+from utils import load_data, _write_header, _write_step
 
 
 def get_strain(i, mech, syms):
@@ -43,7 +43,7 @@ def get_equations(mech, syms):
     q1 = sp.Matrix(q)
     lam1 = sp.Matrix(lam)
 
-    EA = 1.0e7
+    EA = 1.0e5
 
     E = e.jacobian(q1)
     B = b.jacobian(q1)
@@ -82,21 +82,21 @@ def solver_step(r_fun, b_fun, x0, args, method, tol):
     return x
 
 
-def solve_mechanism(mech, output_path: str = "results.txt") -> dict:
+def solve_mechanism(mech, r_fun, b_fun, stop_crit, da,
+                    output_path: str = "results.txt", **kwargs) -> dict:
 
     results_q   = []
     results_lam = []
-    betas = []
 
     itr = 0
-    beta = 0.0
 
     x0, a = prepare_init(mech)
+    x = x0
 
     with open(output_path, "w", encoding="utf-8") as f:
         _write_header(f, mech)
-        while beta < beta_end and a < a_end and itr < maxiter: 
-            x = solver_step(r_fun, b_fun, x0, (a, ), method, tol)
+        while not stop_crit(x, x0, itr): 
+            x = solver_step(r_fun, b_fun, x0, (a, ), **kwargs)
             q_sol = x[:len(mech.points // 2)]
             lam_sol = x[len(mech.points // 2):]
             results_q.append(q_sol)
@@ -106,23 +106,12 @@ def solve_mechanism(mech, output_path: str = "results.txt") -> dict:
             x0 = x
             a += da
             itr += 1
-            betas.append(beta)
-            print(f"{itr=:3d} alpha={np.rad2deg(a):7.3f} {beta=:7.3f}")
+            print(f"{itr=:3d} alpha={np.rad2deg(a):7.3f}")
 
-    return {"q": results_q, "lam": results_lam}
+    return {"q": np.array(results_q), "lam": np.array(results_lam)}
 
 
-if __name__ == "__main__":
-    a_end = np.deg2rad(130.0)
-    beta_end = 87.0
-
-    method = "krylov"
-    tol = 1e-9
-    da = np.deg2rad(1.0)
-    maxiter = 200
-
-    mech = parse_mechanism('2d_plane_MLG.dat')
-
+def setup_solver(mech):
     q = sp.symbols(" ".join(f"x_{n} y_{n}" for n in mech.point_names))
     alpha = sp.symbols(r"alpha")
     lam = sp.symbols(r" ".join(f"\\lambda_{i+1}" for i in range(len(mech.boundary) + len(mech.drive))))
@@ -131,4 +120,4 @@ if __name__ == "__main__":
     
     r, b = get_equations(mech, syms)
     r_fun, b_fun = lambdify_equations(r, b, syms)
-    results = solve_mechanism(mech)
+    return r_fun, b_fun

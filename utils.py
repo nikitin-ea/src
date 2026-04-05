@@ -115,7 +115,7 @@ def _parse_constraints(section: list[str],
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def parse_mechanism(filepath: str) -> MechanismData:
+def load_data(filepath: str) -> MechanismData:
     sections = _split_sections(_clean_lines(filepath))
 
     mech = MechanismData()
@@ -137,13 +137,15 @@ def parse_mechanism(filepath: str) -> MechanismData:
 
 def _write_header(fh, data: MechanismData) -> None:
     """Column legend written once at the top of the file."""
-    coord_names = [f"{c}_{n}" for n in data.point_names for c in ("x", "y")]
-    lam_names   = [f"lam_{i+1}" for i in range(len(data.boundary) + len(data.drive))]
+    coord_names = [f"{f'{c}_{n}':>21s}  " for n in data.point_names for c in ("x", "y")]
+    lam_names   = [f"{f'λ_{i+1}':>21s}  " for i in range(len(data.boundary) + len(data.drive))]
 
     fh.write("# Mechanism solver output\n")
     fh.write(f"# Points  : {' '.join(data.point_names)}\n")
-    fh.write(f"# Columns : step  alpha  {' '.join(coord_names)}  {' '.join(lam_names)}\n")
     fh.write("#\n")
+    fh.write(f"#{'step':>5s}   {'α':>20s}  "
+             f"{''.join(coord_names)}"
+             f"{''.join(lam_names)}\n")
 
 
 def _write_step(
@@ -155,7 +157,13 @@ def _write_step(
 ) -> None:
     """One line per drive angle: step, alpha, full state vector."""
     state = np.concatenate([q_sol, lam_sol])
-    # Fixed-width columns, 14 significant digits
     numbers = "  ".join(f"{v: .14e}" for v in state)
+    
     fh.write(f"{step:6d}  {alpha_val: .14e}  {numbers}\n")
-    fh.flush()   # <-- guarantees data reaches disk even if solver crashes mid-run
+    fh.flush()   # guarantees data reaches disk even if solver crashes mid-run
+    
+    
+def load_result_file(filepath):
+    with open(filepath, mode="r+", encoding="utf-8") as file:
+        data = np.loadtxt(file, comments="#")
+    return data[:, 1:]
