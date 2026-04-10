@@ -129,7 +129,7 @@ def load_data(filepath: str) -> MechanismData:
     print(f"boundary = {mech.boundary}")
     print(f"drive = {mech.drive}")
     print(f"zero_strain = {mech.zero_strain}")
-    print(f"points_count = {mech.points.shape[0]}")
+    print(f"points_count = {mech.points.shape[0] // 2}")
     print(f"links_count = {mech.links.shape[0]}")
 
     return mech

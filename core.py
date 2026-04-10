@@ -60,10 +60,11 @@ def lambdify_equations(r, b, syms):
     return r_fun, b_fun
 
 
-def residual(x, r_fun, b_fun, alpha):
+def residual(x, mech, r_fun, b_fun, alpha):
     r = np.zeros_like(x)
-    r[:12] = r_fun(*x, alpha).T[0]
-    r[12:] = b_fun(*x, alpha).T[0]
+    n = mech.points.shape[0]
+    r[:n] = r_fun(*x, alpha).T[0]
+    r[n:] = b_fun(*x, alpha).T[0]
     return r
 
 
@@ -76,14 +77,14 @@ def prepare_init(mech):
     return x0, a
 
 
-def solver_step(r_fun, b_fun, x0, args, method, tol):
-    sol = root(lambda x: residual(x, r_fun, b_fun, *args), x0, method=method, tol=tol)
+def solver_step(mech, r_fun, b_fun, x0, args, method, tol):
+    sol = root(lambda x: residual(x, mech, r_fun, b_fun, *args), x0, method=method, tol=tol)
     x = sol.x
     return x
 
 
 def solve_mechanism(mech, r_fun, b_fun, stop_crit, da,
-                    output_path: str = "results.txt", **kwargs) -> dict:
+                    output_path: str = "results.dat", **kwargs) -> dict:
 
     results_q   = []
     results_lam = []
@@ -96,7 +97,7 @@ def solve_mechanism(mech, r_fun, b_fun, stop_crit, da,
     with open(output_path, "w", encoding="utf-8") as f:
         _write_header(f, mech)
         while not stop_crit(x, x0, itr): 
-            x = solver_step(r_fun, b_fun, x0, (a, ), **kwargs)
+            x = solver_step(mech, r_fun, b_fun, x0, (a, ), **kwargs)
             q_sol = x[:len(mech.points // 2)]
             lam_sol = x[len(mech.points // 2):]
             results_q.append(q_sol)
