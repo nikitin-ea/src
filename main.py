@@ -8,17 +8,17 @@ from postproc import save_anim_gif
 
 def main():
     input_directory = 'inputs'
-    input_fname = 'slider_crank'
+    input_fname = '2D_plane_MLG'
     a_end = np.deg2rad(130.0)
     beta_end = np.deg2rad(87.0)
 
-    method = "krylov"
+    method = "hybr"
     tol = 1e-9
     da = np.deg2rad(1.0)
     maxiter = 360
 
     mech = load_data(f"{input_directory}/{input_fname}.dat")
-    r_fun, b_fun = setup_solver(mech)
+    r_fun, b_fun, J_fun = setup_solver(mech)
     
     def stop_crit(x0, x, itr):
         a = np.atan2(*(x[mech.links][mech.drive[0]][0] - 
@@ -30,12 +30,12 @@ def main():
     def stop_crit2(x0, x, itr):
         return itr > maxiter
     
-    results = solve_mechanism(mech, r_fun, b_fun, stop_crit2, da,
+    results = solve_mechanism(mech, r_fun, b_fun, J_fun, stop_crit, da,
                               f"outputs/{input_fname}_results.dat", 
                               tol=tol, method=method)
     
     save_anim_gif(f"outputs/{input_fname}_anim.gif", 
-                  mech, results["q"], mode="f", dpi=90)
+                  mech, results["q"], mode="f", dpi=150)
 
 
 if __name__ == "__main__":

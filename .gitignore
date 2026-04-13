@@ -31,5 +31,4 @@ build/
 *.sqlite3
 
 # Результаты расчетов
-*.gif
-*.dat
+outputs/*.gif

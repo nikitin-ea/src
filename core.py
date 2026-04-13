@@ -53,6 +53,14 @@ def get_equations(mech, syms):
     return r, b
 
 
+def get_jacobian(r, b, syms):
+    q, lam, alpha = syms
+    R = sp.Matrix([r, b])
+    q1 = sp.Matrix(q + lam)
+    J = R.jacobian(q1)
+    return sp.lambdify([q + lam, alpha], J, modules=["numpy"])
+
+
 def lambdify_equations(r, b, syms):
     q, lam, alpha = syms
     r_fun = sp.lambdify(q + lam + (alpha, ), r)
@@ -77,13 +85,14 @@ def prepare_init(mech):
     return x0, a
 
 
-def solver_step(mech, r_fun, b_fun, x0, args, method, tol):
-    sol = root(lambda x: residual(x, mech, r_fun, b_fun, *args), x0, method=method, tol=tol)
+def solver_step(mech, r_fun, b_fun, J_fun, x0, args, method, tol):
+    sol = root(lambda x: residual(x, mech, r_fun, b_fun, *args), x0, method=method, tol=tol, 
+               jac=lambda x: J_fun(x, *args))
     x = sol.x
     return x
 
 
-def solve_mechanism(mech, r_fun, b_fun, stop_crit, da,
+def solve_mechanism(mech, r_fun, b_fun, J_fun, stop_crit, da,
                     output_path: str = "results.dat", **kwargs) -> dict:
 
     results_q   = []
@@ -97,7 +106,7 @@ def solve_mechanism(mech, r_fun, b_fun, stop_crit, da,
     with open(output_path, "w", encoding="utf-8") as f:
         _write_header(f, mech)
         while not stop_crit(x, x0, itr): 
-            x = solver_step(mech, r_fun, b_fun, x0, (a, ), **kwargs)
+            x = solver_step(mech, r_fun, b_fun, J_fun, x0, (a, ), **kwargs)
             q_sol = x[:len(mech.points // 2)]
             lam_sol = x[len(mech.points // 2):]
             results_q.append(q_sol)
@@ -120,5 +129,6 @@ def setup_solver(mech):
     syms = (q, lam, alpha)
     
     r, b = get_equations(mech, syms)
+    J_fun = get_jacobian(r, b, syms)
     r_fun, b_fun = lambdify_equations(r, b, syms)
-    return r_fun, b_fun
+    return r_fun, b_fun, J_fun
