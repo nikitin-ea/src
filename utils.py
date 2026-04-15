@@ -1,7 +1,130 @@
 import re
+import time
 import numpy as np
 
 from dataclasses import dataclass, field
+from enum import Enum, auto
+from typing import Any
+
+
+class SolverStatus(Enum):
+    INTERMEDIATE = auto()   # still collecting steps
+    FINAL        = auto()   # converged / completed normally
+    FAILED       = auto()   # diverged or constraint violation
+
+
+# ── Core dataclass ────────────────────────────────────────────────────────────
+
+@dataclass
+class MechanismResult:
+    """
+    Accumulates per-step kinematic solver output, then exposes
+    finalized numpy arrays.  Mirrors scipy's OptimizeResult idiom.
+
+    Usage
+    -----
+    res = MechanismResult(label="four-bar")
+
+    for angle in driver_angles:
+        coords, lambdas, forces = solver_step(angle)
+        res.append(coords=coords, lambdas=lambdas, forces=forces)
+
+    res.finalize()
+    print(res.coords.shape)   # (n_steps, n_coords)
+    """
+
+    # ── Identity / meta ───────────────────────────────────────────────────────
+    label:      str          = "mechanism"
+    status:     SolverStatus = SolverStatus.INTERMEDIATE
+    n_iter:     int          = 0
+    solve_time: float        = 0.0          # seconds
+    message:    str          = ""
+
+    # ── Private accumulation buffers (not part of public API) ─────────────────
+    _buffers:   dict[str, list] = field(default_factory=dict, repr=False)
+    _arrays:    dict[str, np.ndarray] = field(default_factory=dict, repr=False)
+    _t_start:   float = field(default_factory=time.perf_counter, repr=False)
+
+    # ── Appending ─────────────────────────────────────────────────────────────
+
+    def append(self, **vectors: Any) -> None:
+        """
+        Append one solver step.  Pass any keyword arguments; each value
+        must be array-like (scalar, list, or ndarray).
+
+        res.append(coords=q, lambdas=lam, angles=phi, forces=f)
+        """
+        if self.status is not SolverStatus.INTERMEDIATE:
+            raise RuntimeError("Cannot append to a finalized result.")
+
+        for key, val in vectors.items():
+            self._buffers.setdefault(key, []).append(np.asarray(val))
+
+        self.n_iter += 1
+
+    # ── Finalizing ────────────────────────────────────────────────────────────
+
+    def finalize(
+        self,
+        *,
+        failed:  bool = False,
+        message: str  = "",
+    ) -> "MechanismResult":
+        """
+        Stack all buffers into 2-D numpy arrays  (n_steps × n_dof).
+        Returns self so it can be used inline:  return res.finalize()
+        """
+        self.solve_time = time.perf_counter() - self._t_start
+        self.status     = SolverStatus.FAILED if failed else SolverStatus.FINAL
+        self.message    = message
+
+        for key, buf in self._buffers.items():
+            self._arrays[key] = np.vstack(buf) if buf[0].ndim > 0 \
+                                 else np.array(buf)          # scalar steps
+        self._buffers.clear()   # free raw lists
+        return self
+
+    # ── Attribute-style access to arrays ─────────────────────────────────────
+
+    def __getattr__(self, name: str) -> np.ndarray:
+        # Only called when normal lookup fails → check _arrays
+        arrays = object.__getattribute__(self, "_arrays")
+        if name in arrays:
+            return arrays[name]
+        raise AttributeError(f"MechanismResult has no field '{name}'")
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        # Route unknown numpy arrays straight into _arrays after finalize
+        if name.startswith("_") or name in self.__dataclass_fields__:
+            super().__setattr__(name, value)
+        else:
+            self._arrays[name] = np.asarray(value)
+
+    # ── Convenience ───────────────────────────────────────────────────────────
+
+    @property
+    def fields(self) -> list[str]:
+        """Names of all accumulated result arrays."""
+        return list(self._arrays)
+
+    @property
+    def ok(self) -> bool:
+        return self.status is SolverStatus.FINAL
+
+    def __repr__(self) -> str:
+        status_icon = {"INTERMEDIATE": "⏳", "FINAL": "✅", "FAILED": "❌"}
+        icon = status_icon[self.status.name]
+        arrays_info = ", ".join(
+            f"{k}{v.shape}" for k, v in self._arrays.items()
+        )
+        return (
+            f"MechanismResult('{self.label}') "
+            f"{icon} {self.status.name} | "
+            f"steps={self.n_iter} | "
+            f"t={self.solve_time:.3f}s\n"
+            f"  arrays : [{arrays_info}]\n"
+            f"  message: {self.message!r}"
+        )
 
 @dataclass
 class MechanismData:

@@ -154,7 +154,7 @@ if __name__ == "__main__":
     print(beta)
     print(en_err)
 
-    method = "global" #"local" 
+    method = "local" #"global" 
   
     # Initial (nominal) coordinates
     X0 = {

@@ -1,0 +1,21 @@
+# Slider-crank mechanism example (11.04.2026
+
+Points
+name      X         Y       
+O         0.0       0.0
+A         100.0     0.0
+B         250.0     0.0
+
+Links
+name      ptA       ptB       
+0         O         A
+1         A         B
+
+
+Constraints
+boundary  O         X         0.00000
+boundary  O         Y         0.00000
+boundary  B         Y         0.00000
+drive     0
+0-strain  0
+0-strain  1

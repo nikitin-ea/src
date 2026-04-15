@@ -3,8 +3,67 @@ import sympy as sp
 
 from scipy.optimize import root
 
-from utils import _write_header, _write_step
+from utils import _write_header, _write_step, load_data, MechanismResult
 from fem import solve_fem, get_normal_force
+
+
+class ConvergenceError(Exception):
+    pass
+
+
+class Mechanism:
+    def __init__(self, filepath):
+        self.data = load_data(filepath)
+        self.r, self.b, self.J = setup_solver(self.data)
+        self.x0, self.a0 = prepare_init(self.data)
+        self.loads = []
+        self.N_link_ids = []
+        self._static = False
+        
+    def set_loads(self, loads, link_ids):
+        for load in loads:
+            self.loads.append(load)
+        self.N_link_ids = link_ids
+        self._static = True
+        
+    def solve(self, output_path, stop_crit, da, **kwargs):
+        self.results = MechanismResult()
+        itr = 0
+        x = self.x0
+
+        with open(output_path, "w", encoding="utf-8") as f:
+            _write_header(f, self.data)
+            while not stop_crit(x, x0, itr): 
+                try:
+                    x = solver_step(self.data, self.r, self.b, self.b, 
+                                    self.x0, (self.a0, ), **kwargs)
+                except ConvergenceError as e:
+                    return self.results.finalize(failed=True, message=str(e))
+                
+                q = x[:len(self.data.points // 2)]
+                lam = x[len(self.data.points // 2):]
+                s = get_strokes(x, self.data)
+                self.data.actual_points = x[:self.data.points.shape[0]]
+
+                if self.static:
+                    d = solve_fem(self.data, self.loads)
+                    n = get_normal_force(d, self.data, self.N_link_ids)
+                else:
+                    d = None
+                    n = None
+
+                _write_step(f, itr, a, q, lam)
+                
+                self.results.append(coords  = q,       
+                                    lambdas = lam,
+                                    strokes = s,
+                                    normal_forces = n,  
+                                    displacements = d,
+                                    driver  = a)
+                x0 = x
+                a += da
+                itr += 1
+        return self.result.finalize(message="Completed normally")
 
 
 def get_strain(i, mech, syms):
@@ -82,7 +141,9 @@ def residual(x, mech, r_fun, b_fun, alpha):
 
 
 def get_strokes(x, mech):
-    def_links = [int(link) for link in set(np.arange(mech.links.shape[0])) - set(mech.zero_strain)]
+    def_links = [int(link)
+                 for link 
+                 in set(np.arange(mech.links.shape[0])) - set(mech.zero_strain)]
     strokes = []
     for link_id in def_links:
         r1, r2 = x[mech.links[1][0]], x[mech.links[1][1]]
@@ -103,7 +164,10 @@ def solver_step(mech, r_fun, b_fun, J_fun, x0, args, method, tol):
     sol = root(lambda x: residual(x, mech, r_fun, b_fun, *args), x0, method=method, tol=tol, 
                jac=lambda x: J_fun(x, *args))
     x = sol.x
-    return x
+    if sol.success == True:
+        return x
+    else:
+        raise ConvergenceError
 
 
 def solve_mechanism(mech, r_fun, b_fun, J_fun, stop_crit, da,
