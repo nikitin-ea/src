@@ -3,7 +3,8 @@ import sympy as sp
 
 from scipy.optimize import root
 
-from utils import load_data, _write_header, _write_step
+from utils import _write_header, _write_step
+from fem import solve_fem, get_normal_force
 
 
 def get_strain(i, mech, syms):
@@ -28,7 +29,11 @@ def get_constraints(mech, syms):
 
     bcs = []
     for bc in mech.boundary:
-        bcs.append(links_sym[bc[0]][bc[1]][bc[2]] - bc[3])
+        link_id = int(bc[0])
+        pt_id = int(bc[1])
+        dof = int(bc[2])
+        coord = bc[3]
+        bcs.append(links_sym[link_id][pt_id][dof] - coord)
 
     drive = ((links_sym[mech.drive[0]][1][0] - links_sym[mech.drive[0]][0][0]) * sp.cos(alpha) - 
              (links_sym[mech.drive[0]][1][1] - links_sym[mech.drive[0]][0][1]) * sp.sin(alpha))
@@ -53,7 +58,7 @@ def get_equations(mech, syms):
     return r, b
 
 
-def get_jacobian(r, b, syms):
+def get_jacobian_fun(r, b, syms):
     q, lam, alpha = syms
     R = sp.Matrix([r, b])
     q1 = sp.Matrix(q + lam)
@@ -76,6 +81,15 @@ def residual(x, mech, r_fun, b_fun, alpha):
     return r
 
 
+def get_strokes(x, mech):
+    def_links = [int(link) for link in set(np.arange(mech.links.shape[0])) - set(mech.zero_strain)]
+    strokes = []
+    for link_id in def_links:
+        r1, r2 = x[mech.links[1][0]], x[mech.links[1][1]]
+        strokes.append([link_id, np.linalg.norm(r2 - r1)])
+    return strokes
+
+
 def prepare_init(mech):
     lam_init = np.zeros(len(mech.boundary) + len(mech.drive))
 
@@ -93,10 +107,17 @@ def solver_step(mech, r_fun, b_fun, J_fun, x0, args, method, tol):
 
 
 def solve_mechanism(mech, r_fun, b_fun, J_fun, stop_crit, da,
-                    output_path: str = "results.dat", **kwargs) -> dict:
+                    output_path="results.dat", 
+                    static=False, 
+                    loaded_points=[],
+                    link_ids=[], 
+                    **kwargs):
 
     results_q   = []
     results_lam = []
+    displacements = []
+    normal_forces = []
+    strokes = []
 
     itr = 0
 
@@ -111,14 +132,25 @@ def solve_mechanism(mech, r_fun, b_fun, J_fun, stop_crit, da,
             lam_sol = x[len(mech.points // 2):]
             results_q.append(q_sol)
             results_lam.append(lam_sol)
+            strokes.append(get_strokes(x, mech))
+            mech.actual_points = x[:mech.points.shape[0]]
+
+            if static:
+                d_all = solve_fem(mech, loaded_points)
+                normal_forces.append(get_normal_force(d_all, mech, link_ids))
+                displacements.append(d_all)
 
             _write_step(f, itr, a, q_sol, lam_sol)
             x0 = x
             a += da
             itr += 1
-            print(f"{itr=:3d} alpha={np.rad2deg(a):7.3f}")
+            #print(f"{itr=:3d} alpha={np.rad2deg(a):7.3f}")
 
-    return {"q": np.array(results_q), "lam": np.array(results_lam)}
+    return {"q": np.array(results_q), 
+            "lam": np.array(results_lam), 
+            "displacements": np.array(displacements),
+            "normal_forces": np.array(normal_forces), 
+            "strokes": np.array(strokes)}
 
 
 def setup_solver(mech):
@@ -129,6 +161,6 @@ def setup_solver(mech):
     syms = (q, lam, alpha)
     
     r, b = get_equations(mech, syms)
-    J_fun = get_jacobian(r, b, syms)
+    J_fun = get_jacobian_fun(r, b, syms)
     r_fun, b_fun = lambdify_equations(r, b, syms)
     return r_fun, b_fun, J_fun

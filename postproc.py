@@ -11,10 +11,10 @@ plt.rcParams["mathtext.fontset"] = "stix"
 plt.rcParams["axes.grid"] = True
 
 
-def plot_init_state(ax, mech):
+def plot_init_state(ax, mech, **kwargs):
     lines = []
     for link in mech.links:
-        line, = ax.plot(mech.points[link].T[0], mech.points[link].T[1], "-ok", mfc="w")
+        line, = ax.plot(mech.points[link].T[0], mech.points[link].T[1], **kwargs)
         lines.append(line)
 
     ax.set_aspect("equal")
@@ -30,7 +30,7 @@ def plot_inter_state(lines, mech, sol):
 
 def get_mechanism_bounding_box(sol_total, margin = 0.05):
     """
-    Calculate a bounding box that contains all mechanism states.
+    Calculate a bounding box that contains points from all mechanism states.
     
     Parameters
     ----------

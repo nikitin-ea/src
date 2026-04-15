@@ -10,9 +10,10 @@ class MechanismData:
     point_names: list = field(default_factory=list)
     links: np.ndarray = field(default_factory=lambda: np.array([]))
     link_names: list = field(default_factory=list)
-    boundary: list = field(default_factory=list)
-    drive: list = field(default_factory=list)
-    zero_strain: list = field(default_factory=list)
+    boundary: np.ndarray = field(default_factory=list)
+    drive: np.ndarray = field(default_factory=list)
+    zero_strain: np.ndarray = field(default_factory=list)
+    actual_points: np.ndarray = field(default_factory=lambda: np.array([]))
 
     def __repr__(self):
         return (
@@ -26,6 +27,14 @@ class MechanismData:
             f"  zero_strain={self.zero_strain}\n"
             f")"
         )
+    
+    def get_pt_by_name(self, pt_name):
+        try:
+            idx = self.point_names.index(pt_name)
+        except ValueError:
+            return np.array([np.nan, np.nan])
+        return self.points[[2 * idx, 2 * idx + 1]]
+
 
 
 # ── Low-level parsing helpers ─────────────────────────────────────────────────
@@ -111,7 +120,7 @@ def _parse_constraints(section: list[str],
                 drive.append(int(tokens[1]))
             case kw if re.match(r'0-strain', kw):
                 zero_strain.append(int(tokens[1]))
-    return boundary, drive, zero_strain
+    return np.array(boundary), np.array(drive), np.array(zero_strain)
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
@@ -122,7 +131,9 @@ def load_data(filepath: str) -> MechanismData:
     mech.points, mech.point_names, point_index = _parse_points(sections['Points'])
     mech.links, mech.link_names, link_points   = _parse_links(sections['Links'], point_index)
     mech.boundary, mech.drive, mech.zero_strain = _parse_constraints(sections['Constraints'], link_points)
+    mech.actual_points = mech.points.copy()
 
+    """
     print("=== Parsed Mechanism Data ===\n")
     print(f"points = np.array({mech.points.tolist()})")
     print(f"links = np.array({mech.links.tolist()})")
@@ -131,7 +142,7 @@ def load_data(filepath: str) -> MechanismData:
     print(f"zero_strain = {mech.zero_strain}")
     print(f"points_count = {mech.points.shape[0] // 2}")
     print(f"links_count = {mech.links.shape[0]}")
-
+    """
     return mech
 
 

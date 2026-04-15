@@ -1,0 +1,54 @@
+# 2D Plane MLG Mechanism 14.04.2026 (Alikin N.A.)
+
+Points
+name      X         Y       
+O         0.00000   0.00000
+A         128.068   58.3577
+B         709.151   136.770
+C         832.588   197.159
+D         490.464  -343.336
+E         170.318  -849.110
+F        -38.2201  -1175.58
+H         330.000  -595.000
+I         630.000   12.0000
+
+Links
+name      ptA       ptB       
+0         O         A
+1         A         B
+2         B         C
+3         C         D
+4         D         E
+5         E         O
+6         E         A
+7         B         D
+8         O         F
+9         A         F
+10        E         F
+11        E         H
+12        D         H
+13        B         I
+14        C         I
+15        D         I
+
+Constraints
+boundary  O         X         0.00000
+boundary  O         Y         0.00000
+boundary  C         X         832.588
+boundary  C         Y         197.159
+drive     4
+0-strain  0
+0-strain  2
+0-strain  3
+0-strain  4
+0-strain  5
+0-strain  6
+0-strain  7
+0-strain  8
+0-strain  9
+0-strain  10
+0-strain  11
+0-strain  12
+0-strain  13
+0-strain  14
+0-strain  15
